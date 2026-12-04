@@ -1,4 +1,5 @@
-const prisma = require('../config/db');
+const FoodPost = require('../models/FoodPost');
+const User = require('../models/User');
 const { deleteImage, isOurImage } = require('../utils/cloudinary');
 
 const serverError = (res, error) => {
@@ -8,10 +9,12 @@ const serverError = (res, error) => {
 
 const clean = (value, max) => String(value || '').trim().slice(0, max);
 
-// Any logged-in user can post food. It waits for an admin to approve it.
+const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const createPost = async (req, res) => {
   try {
-    const { title, description, quantity, city, area, address, expiresAt, imageUrl, imagePublicId } = req.body || {};
+    const { title, description, quantity, city, area, address, expiresAt, imageUrl, imagePublicId } =
+      req.body || {};
 
     if (!title || !quantity || !city || !area || !address || !expiresAt) {
       return res.status(400).json({ error: 'Please fill in all required fields' });
@@ -22,7 +25,6 @@ const createPost = async (req, res) => {
       return res.status(400).json({ error: 'Expiry time must be a valid time in the future' });
     }
 
-    // A photo is optional, but it must be one we uploaded ourselves
     let photo = {};
     if (imageUrl) {
       if (!isOurImage(imageUrl, imagePublicId)) {
@@ -31,69 +33,69 @@ const createPost = async (req, res) => {
       photo = { imageUrl, imagePublicId };
     }
 
-    // Every post waits for an admin to approve it, unless an admin posts it
-    const poster = await prisma.user.findUnique({
-      where: { id: req.user.id },
-      select: { role: true },
-    });
+    const poster = await User.findById(req.user.id).select('role');
     const approval = poster && poster.role === 'ADMIN' ? 'APPROVED' : 'PENDING';
 
-    const post = await prisma.foodPost.create({
-      data: {
-        title: clean(title, 120),
-        description: description ? clean(description, 1000) : null,
-        quantity: clean(quantity, 80),
-        city: clean(city, 100),
-        area: clean(area, 100),
-        address: clean(address, 250),
-        expiresAt: expiryDate,
-        donorId: req.user.id,
-        approval,
-        ...photo,
-      },
+    const post = await FoodPost.create({
+      title: clean(title, 120),
+      description: description ? clean(description, 1000) : null,
+      quantity: clean(quantity, 80),
+      city: clean(city, 100),
+      area: clean(area, 100),
+      address: clean(address, 250),
+      expiresAt: expiryDate,
+      donorId: req.user.id,
+      approval,
+      ...photo,
     });
 
-    res.status(201).json(post);
+    res.status(201).json({ ...post.toObject(), id: String(post._id) });
   } catch (error) {
     serverError(res, error);
   }
 };
 
-// Public list of available, admin-approved food. The pickup address and phone numbers
-// are NOT included here: they are only shown to the person who claims the food.
 const getPosts = async (req, res) => {
   try {
     const { city, area } = req.query;
-    const take = Math.min(parseInt(req.query.limit, 10) || 100, 100);
+    const limit = Math.min(parseInt(req.query.limit, 10) || 100, 100);
 
-    const posts = await prisma.foodPost.findMany({
-      where: {
-        status: 'AVAILABLE',
-        approval: 'APPROVED',
-        expiresAt: { gt: new Date() },
-        ...(city && { city: { equals: String(city), mode: 'insensitive' } }),
-        ...(area && { area: { contains: String(area), mode: 'insensitive' } }),
-      },
-      orderBy: { expiresAt: 'asc' },
-      take,
-      include: { donor: { select: { name: true } } },
-    });
+    const filter = {
+      status: 'AVAILABLE',
+      approval: 'APPROVED',
+      expiresAt: { $gt: new Date() },
+    };
+    if (city) filter.city = new RegExp(`^${escapeRegex(String(city).trim())}$`, 'i');
+    if (area) filter.area = new RegExp(escapeRegex(String(area).trim()), 'i');
 
-    res.json(posts.map(({ address, imagePublicId, ...rest }) => rest));
+    const posts = await FoodPost.find(filter)
+      .sort({ expiresAt: 1 })
+      .limit(limit)
+      .populate('donorId', 'name')
+      .lean();
+
+    const sanitized = posts.map(({ address, imagePublicId, donorId, ...rest }) => ({
+      ...rest,
+      id: String(rest._id),
+      donor: donorId ? { name: donorId.name } : null,
+    }));
+
+    res.json(sanitized);
   } catch (error) {
     serverError(res, error);
   }
 };
 
-// Public numbers for the home page
 const getPublicStats = async (req, res) => {
   try {
     const [available, collected, members] = await Promise.all([
-      prisma.foodPost.count({
-        where: { status: 'AVAILABLE', approval: 'APPROVED', expiresAt: { gt: new Date() } },
+      FoodPost.countDocuments({
+        status: 'AVAILABLE',
+        approval: 'APPROVED',
+        expiresAt: { $gt: new Date() },
       }),
-      prisma.foodPost.count({ where: { status: 'COLLECTED' } }),
-      prisma.user.count(),
+      FoodPost.countDocuments({ status: 'COLLECTED' }),
+      User.countDocuments(),
     ]);
     res.json({ available, collected, members });
   } catch (error) {
@@ -101,48 +103,46 @@ const getPublicStats = async (req, res) => {
   }
 };
 
-// Claim a post (you can't claim your own)
 const claimPost = async (req, res) => {
   try {
     const { id } = req.params;
 
-    // One atomic update: only succeeds if the post is still available, approved,
-    // not expired, and not the user's own post. This prevents double claims.
-    const result = await prisma.foodPost.updateMany({
-      where: {
-        id,
+    const updated = await FoodPost.findOneAndUpdate(
+      {
+        _id: id,
         status: 'AVAILABLE',
         approval: 'APPROVED',
-        expiresAt: { gt: new Date() },
-        donorId: { not: req.user.id },
+        expiresAt: { $gt: new Date() },
+        donorId: { $ne: req.user.id },
       },
-      data: { status: 'CLAIMED', claimedById: req.user.id },
-    });
+      { $set: { status: 'CLAIMED', claimedById: req.user.id } },
+      { new: true }
+    ).populate('donorId', 'name phone');
 
-    if (result.count === 0) {
+    if (!updated) {
       return res.status(409).json({ error: 'This post is no longer available' });
     }
 
-    const post = await prisma.foodPost.findUnique({
-      where: { id },
-      include: { donor: { select: { name: true, phone: true } } },
+    const obj = updated.toObject();
+    res.json({
+      ...obj,
+      id: String(obj._id),
+      donor: obj.donorId ? { name: obj.donorId.name, phone: obj.donorId.phone } : null,
     });
-
-    res.json(post);
   } catch (error) {
     serverError(res, error);
   }
 };
 
-// Donor confirms the food was collected
 const markCollected = async (req, res) => {
   try {
-    const result = await prisma.foodPost.updateMany({
-      where: { id: req.params.id, donorId: req.user.id, status: 'CLAIMED' },
-      data: { status: 'COLLECTED' },
-    });
+    const updated = await FoodPost.findOneAndUpdate(
+      { _id: req.params.id, donorId: req.user.id, status: 'CLAIMED' },
+      { $set: { status: 'COLLECTED' } },
+      { new: true }
+    );
 
-    if (result.count === 0) {
+    if (!updated) {
       return res.status(404).json({ error: 'Claimed post not found' });
     }
 
@@ -152,21 +152,20 @@ const markCollected = async (req, res) => {
   }
 };
 
-// The receiver gives the food back, or the donor frees it if the receiver doesn't show up.
-// The post goes back to AVAILABLE, so someone else can claim it.
 const releaseClaim = async (req, res) => {
   try {
     const me = req.user.id;
-    const result = await prisma.foodPost.updateMany({
-      where: {
-        id: req.params.id,
+    const updated = await FoodPost.findOneAndUpdate(
+      {
+        _id: req.params.id,
         status: 'CLAIMED',
-        OR: [{ claimedById: me }, { donorId: me }],
+        $or: [{ claimedById: me }, { donorId: me }],
       },
-      data: { status: 'AVAILABLE', claimedById: null },
-    });
+      { $set: { status: 'AVAILABLE', claimedById: null } },
+      { new: true }
+    );
 
-    if (result.count === 0) {
+    if (!updated) {
       return res.status(404).json({ error: 'Claimed post not found' });
     }
 
@@ -176,30 +175,33 @@ const releaseClaim = async (req, res) => {
   }
 };
 
-// The donor cancels (deletes) their own post, as long as nobody is collecting it
 const cancelPost = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const post = await prisma.foodPost.findFirst({
-      where: { id, donorId: req.user.id },
-      select: { id: true, status: true, imagePublicId: true },
-    });
+    const post = await FoodPost.findOne({ _id: id, donorId: req.user.id }).select(
+      '_id status imagePublicId'
+    );
     if (!post) return res.status(404).json({ error: 'Post not found' });
 
     if (post.status === 'CLAIMED' || post.status === 'COLLECTED') {
       return res.status(409).json({
-        error: post.status === 'CLAIMED'
-          ? 'Someone has claimed this food. Release the claim first, or mark it as collected.'
-          : 'This food was already collected, so it stays in your history.',
+        error:
+          post.status === 'CLAIMED'
+            ? 'Someone has claimed this food. Release the claim first, or mark it as collected.'
+            : 'This food was already collected, so it stays in your history.',
       });
     }
 
-    const result = await prisma.foodPost.deleteMany({
-      where: { id, donorId: req.user.id, status: { in: ['AVAILABLE', 'EXPIRED'] } },
+    const deleted = await FoodPost.findOneAndDelete({
+      _id: id,
+      donorId: req.user.id,
+      status: { $in: ['AVAILABLE', 'EXPIRED'] },
     });
-    if (result.count === 0) {
-      return res.status(409).json({ error: 'This post just changed, so it could not be cancelled. Please refresh.' });
+    if (!deleted) {
+      return res.status(409).json({
+        error: 'This post just changed, so it could not be cancelled. Please refresh.',
+      });
     }
 
     deleteImage(post.imagePublicId);
@@ -209,29 +211,39 @@ const cancelPost = async (req, res) => {
   }
 };
 
-// Posts created by the logged-in user
 const getMyPosts = async (req, res) => {
   try {
-    const posts = await prisma.foodPost.findMany({
-      where: { donorId: req.user.id },
-      orderBy: { createdAt: 'desc' },
-      include: { claimedBy: { select: { name: true, phone: true } } },
-    });
-    res.json(posts);
+    const posts = await FoodPost.find({ donorId: req.user.id })
+      .sort({ createdAt: -1 })
+      .populate('claimedById', 'name phone')
+      .lean();
+
+    res.json(
+      posts.map((p) => ({
+        ...p,
+        id: String(p._id),
+        claimedBy: p.claimedById ? { name: p.claimedById.name, phone: p.claimedById.phone } : null,
+      }))
+    );
   } catch (error) {
     serverError(res, error);
   }
 };
 
-// Posts claimed by the logged-in user
 const getMyClaims = async (req, res) => {
   try {
-    const posts = await prisma.foodPost.findMany({
-      where: { claimedById: req.user.id },
-      orderBy: { createdAt: 'desc' },
-      include: { donor: { select: { name: true, phone: true } } },
-    });
-    res.json(posts);
+    const posts = await FoodPost.find({ claimedById: req.user.id })
+      .sort({ createdAt: -1 })
+      .populate('donorId', 'name phone')
+      .lean();
+
+    res.json(
+      posts.map((p) => ({
+        ...p,
+        id: String(p._id),
+        donor: p.donorId ? { name: p.donorId.name, phone: p.donorId.phone } : null,
+      }))
+    );
   } catch (error) {
     serverError(res, error);
   }

@@ -1,8 +1,8 @@
 const jwt = require('jsonwebtoken');
-const prisma = require('../config/db');
+const User = require('../models/User');
 
 const publicUser = (u) => ({
-  id: u.id,
+  id: String(u._id || u.id),
   name: u.name,
   email: u.email,
   role: u.role,
@@ -11,10 +11,9 @@ const publicUser = (u) => ({
   createdAt: u.createdAt,
 });
 
-// GET /api/me
 const getMe = async (req, res) => {
   try {
-    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ error: 'Account not found' });
     res.json(publicUser(user));
   } catch (error) {
@@ -23,29 +22,27 @@ const getMe = async (req, res) => {
   }
 };
 
-// PATCH /api/me  (name, city, phone)
 const updateMe = async (req, res) => {
   try {
     const { name, city, phone } = req.body || {};
 
-    const current = await prisma.user.findUnique({ where: { id: req.user.id } });
+    const current = await User.findById(req.user.id);
     if (!current) return res.status(404).json({ error: 'Account not found' });
 
-    const data = {};
-
+    const updates = {};
     if (name !== undefined) {
       const n = String(name).trim();
       if (!n || n.length > 100) {
         return res.status(400).json({ error: 'Name is required (up to 100 characters)' });
       }
-      data.name = n;
+      updates.name = n;
     }
-    if (city !== undefined) data.city = String(city).trim().slice(0, 100) || null;
-    if (phone !== undefined) data.phone = String(phone).trim().slice(0, 30) || null;
+    if (city !== undefined) updates.city = String(city).trim().slice(0, 100) || null;
+    if (phone !== undefined) updates.phone = String(phone).trim().slice(0, 30) || null;
 
-    const user = await prisma.user.update({ where: { id: current.id }, data });
+    const user = await User.findByIdAndUpdate(current._id, updates, { new: true });
 
-    const token = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, {
+    const token = jwt.sign({ id: String(user._id), role: user.role }, process.env.JWT_SECRET, {
       expiresIn: '7d',
     });
 

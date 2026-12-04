@@ -1,4 +1,6 @@
-const prisma = require('../config/db');
+const User = require('../models/User');
+const FoodPost = require('../models/FoodPost');
+const ContactMessage = require('../models/ContactMessage');
 const { deleteImage } = require('../utils/cloudinary');
 
 const handle = (fn) => async (req, res) => {
@@ -10,147 +12,157 @@ const handle = (fn) => async (req, res) => {
   }
 };
 
-// GET /api/admin/stats
 const getStats = handle(async (req, res) => {
   const now = new Date();
   const [users, admins, posts, available, claimed, collected, pendingPosts, unreadMessages] =
     await Promise.all([
-      prisma.user.count(),
-      prisma.user.count({ where: { role: 'ADMIN' } }),
-      prisma.foodPost.count(),
-      prisma.foodPost.count({
-        where: { status: 'AVAILABLE', approval: 'APPROVED', expiresAt: { gt: now } },
+      User.countDocuments(),
+      User.countDocuments({ role: 'ADMIN' }),
+      FoodPost.countDocuments(),
+      FoodPost.countDocuments({
+        status: 'AVAILABLE',
+        approval: 'APPROVED',
+        expiresAt: { $gt: now },
       }),
-      prisma.foodPost.count({ where: { status: 'CLAIMED' } }),
-      prisma.foodPost.count({ where: { status: 'COLLECTED' } }),
-      prisma.foodPost.count({
-        where: { approval: 'PENDING', status: 'AVAILABLE', expiresAt: { gt: now } },
+      FoodPost.countDocuments({ status: 'CLAIMED' }),
+      FoodPost.countDocuments({ status: 'COLLECTED' }),
+      FoodPost.countDocuments({
+        approval: 'PENDING',
+        status: 'AVAILABLE',
+        expiresAt: { $gt: now },
       }),
-      prisma.contactMessage.count({ where: { isRead: false } }),
+      ContactMessage.countDocuments({ isRead: false }),
     ]);
 
   res.json({ users, admins, posts, available, claimed, collected, pendingPosts, unreadMessages });
 });
 
-// GET /api/admin/posts   (optional ?approval=PENDING | APPROVED | REJECTED)
 const getAllPosts = handle(async (req, res) => {
   const { approval } = req.query;
-  let where = ['PENDING', 'APPROVED', 'REJECTED'].includes(approval) ? { approval } : {};
+  let filter = ['PENDING', 'APPROVED', 'REJECTED'].includes(approval) ? { approval } : {};
   if (approval === 'PENDING') {
-    // Posts whose time already ran out can't go live any more
-    where = { approval: 'PENDING', status: 'AVAILABLE', expiresAt: { gt: new Date() } };
+    filter = { approval: 'PENDING', status: 'AVAILABLE', expiresAt: { $gt: new Date() } };
   }
 
-  const posts = await prisma.foodPost.findMany({
-    where,
-    orderBy: { createdAt: 'desc' },
-    take: 200,
-    include: {
-      donor: { select: { name: true, email: true } },
-      claimedBy: { select: { name: true } },
-    },
-  });
-  res.json(posts);
+  const posts = await FoodPost.find(filter)
+    .sort({ createdAt: -1 })
+    .limit(200)
+    .populate('donorId', 'name email')
+    .populate('claimedById', 'name')
+    .lean();
+
+  res.json(
+    posts.map((p) => ({
+      ...p,
+      id: String(p._id),
+      donor: p.donorId ? { name: p.donorId.name, email: p.donorId.email } : null,
+      claimedBy: p.claimedById ? { name: p.claimedById.name } : null,
+    }))
+  );
 });
 
-// PATCH /api/admin/posts/:id/approve
 const approvePost = handle(async (req, res) => {
-  const result = await prisma.foodPost.updateMany({
-    where: { id: req.params.id, approval: { not: 'APPROVED' } },
-    data: { approval: 'APPROVED', rejectionReason: null },
-  });
-  if (result.count === 0) {
+  const updated = await FoodPost.findOneAndUpdate(
+    { _id: req.params.id, approval: { $ne: 'APPROVED' } },
+    { $set: { approval: 'APPROVED', rejectionReason: null } },
+    { new: true }
+  );
+  if (!updated) {
     return res.status(404).json({ error: 'Post not found or already approved' });
   }
   res.json({ message: 'Post approved' });
 });
 
-// PATCH /api/admin/posts/:id/reject   body: { reason? }
 const rejectPost = handle(async (req, res) => {
   const reason = String((req.body || {}).reason || '').trim().slice(0, 200);
 
-  // Only food that nobody has claimed yet can be rejected
-  const result = await prisma.foodPost.updateMany({
-    where: { id: req.params.id, status: 'AVAILABLE' },
-    data: { approval: 'REJECTED', rejectionReason: reason || null },
-  });
-  if (result.count === 0) {
+  const updated = await FoodPost.findOneAndUpdate(
+    { _id: req.params.id, status: 'AVAILABLE' },
+    { $set: { approval: 'REJECTED', rejectionReason: reason || null } },
+    { new: true }
+  );
+  if (!updated) {
     return res.status(404).json({ error: 'Post not found, or it was already claimed' });
   }
   res.json({ message: 'Post rejected' });
 });
 
-// DELETE /api/admin/posts/:id
 const deletePost = handle(async (req, res) => {
-  const post = await prisma.foodPost.findUnique({
-    where: { id: req.params.id },
-    select: { imagePublicId: true },
-  });
-  const result = await prisma.foodPost.deleteMany({ where: { id: req.params.id } });
-  if (result.count === 0) return res.status(404).json({ error: 'Post not found' });
-  if (post) deleteImage(post.imagePublicId);
+  const deleted = await FoodPost.findByIdAndDelete(req.params.id).select('imagePublicId');
+  if (!deleted) return res.status(404).json({ error: 'Post not found' });
+  deleteImage(deleted.imagePublicId);
   res.json({ message: 'Post deleted' });
 });
 
-// GET /api/admin/users
 const getUsers = handle(async (req, res) => {
-  const users = await prisma.user.findMany({
-    orderBy: { createdAt: 'desc' },
-    take: 200,
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      role: true,
-      city: true,
-      phone: true,
-      createdAt: true,
-      _count: { select: { posts: true, claims: true } },
-    },
-  });
-  res.json(users);
+  const [users, postCounts, claimCounts] = await Promise.all([
+    User.find()
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .select('name email role city phone createdAt')
+      .lean(),
+    FoodPost.aggregate([{ $group: { _id: '$donorId', count: { $sum: 1 } } }]),
+    FoodPost.aggregate([
+      { $match: { claimedById: { $ne: null } } },
+      { $group: { _id: '$claimedById', count: { $sum: 1 } } },
+    ]),
+  ]);
+
+  const postMap = new Map(postCounts.map((x) => [String(x._id), x.count]));
+  const claimMap = new Map(claimCounts.map((x) => [String(x._id), x.count]));
+
+  res.json(
+    users.map((u) => {
+      const id = String(u._id);
+      return {
+        ...u,
+        id,
+        _count: {
+          posts: postMap.get(id) || 0,
+          claims: claimMap.get(id) || 0,
+        },
+      };
+    })
+  );
 });
 
-// PATCH /api/admin/users/:id/role   body: { role: 'ADMIN' | 'MEMBER' }
 const setUserRole = handle(async (req, res) => {
   const { role } = req.body || {};
   if (!['ADMIN', 'MEMBER'].includes(role)) {
     return res.status(400).json({ error: 'Invalid role' });
   }
-  if (req.params.id === req.user.id) {
+  if (String(req.params.id) === String(req.user.id)) {
     return res.status(400).json({ error: "You can't change your own role" });
   }
 
-  // Members are stored with the default (non-admin) role value
   const dbRole = role === 'ADMIN' ? 'ADMIN' : 'RECEIVER';
-  const result = await prisma.user.updateMany({ where: { id: req.params.id }, data: { role: dbRole } });
-  if (result.count === 0) return res.status(404).json({ error: 'User not found' });
+  const updated = await User.findByIdAndUpdate(
+    req.params.id,
+    { $set: { role: dbRole } },
+    { new: true }
+  );
+  if (!updated) return res.status(404).json({ error: 'User not found' });
   res.json({ message: 'Role updated' });
 });
 
-// GET /api/admin/messages
 const getMessages = handle(async (req, res) => {
-  const messages = await prisma.contactMessage.findMany({
-    orderBy: { createdAt: 'desc' },
-    take: 200,
-  });
-  res.json(messages);
+  const messages = await ContactMessage.find().sort({ createdAt: -1 }).limit(200).lean();
+  res.json(messages.map((m) => ({ ...m, id: String(m._id) })));
 });
 
-// PATCH /api/admin/messages/:id/read
 const markMessageRead = handle(async (req, res) => {
-  const result = await prisma.contactMessage.updateMany({
-    where: { id: req.params.id },
-    data: { isRead: true },
-  });
-  if (result.count === 0) return res.status(404).json({ error: 'Message not found' });
+  const updated = await ContactMessage.findByIdAndUpdate(
+    req.params.id,
+    { $set: { isRead: true } },
+    { new: true }
+  );
+  if (!updated) return res.status(404).json({ error: 'Message not found' });
   res.json({ message: 'Marked as read' });
 });
 
-// DELETE /api/admin/messages/:id
 const deleteMessage = handle(async (req, res) => {
-  const result = await prisma.contactMessage.deleteMany({ where: { id: req.params.id } });
-  if (result.count === 0) return res.status(404).json({ error: 'Message not found' });
+  const deleted = await ContactMessage.findByIdAndDelete(req.params.id);
+  if (!deleted) return res.status(404).json({ error: 'Message not found' });
   res.json({ message: 'Message deleted' });
 });
 
@@ -164,5 +176,5 @@ module.exports = {
   setUserRole,
   getMessages,
   markMessageRead,
-  deleteMessage,
+deleteMessage,
 };

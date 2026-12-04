@@ -1,13 +1,8 @@
-const prisma = require('../config/db');
+const User = require('../models/User');
 
-// Use AFTER requireAuth. Checks the role in the database (not just the token),
-// so removing someone's admin role takes effect immediately.
 const requireAdmin = async (req, res, next) => {
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: req.user.id },
-      select: { role: true },
-    });
+    const user = await User.findById(req.user.id).select('role').lean();
 
     if (!user || user.role !== 'ADMIN') {
       return res.status(403).json({ error: 'Admins only' });

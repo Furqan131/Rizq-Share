@@ -47,8 +47,8 @@ function Overview({ onUnread, onPending }) {
 
   useEffect(() => {
     if (data) {
-      onUnread(data.unreadMessages);
-      onPending(data.pendingPosts);
+      onUnread(data.unreadMessages ?? 0);
+      onPending(data.pendingPosts ?? 0);
     }
   }, [data, onUnread, onPending]);
 
@@ -56,14 +56,19 @@ function Overview({ onUnread, onPending }) {
   if (!data) return <SkeletonGrid count={2} />;
 
   const items = [
-    [data.pendingPosts, 'Pending approval'], [data.users, 'Users'], [data.admins, 'Admins'], [data.posts, 'Food posts'],
-    [data.available, 'Available now'], [data.claimed, 'Waiting for pickup'],
-    [data.collected, 'Collected'], [data.unreadMessages, 'Unread messages'],
+    [data.pendingPosts, 'Pending approval'],
+    [data.users, 'Users'],
+    [data.admins, 'Admins'],
+    [data.posts, 'Food posts'],
+    [data.available, 'Available now'],
+    [data.claimed, 'Waiting for pickup'],
+    [data.collected, 'Collected'],
+    [data.unreadMessages, 'Unread messages'],
   ];
   return (
     <div className="stats" style={{ marginTop: 0 }}>
       {items.map(([n, label]) => (
-        <div className="stat" key={label}><strong>{n}</strong><span>{label}</span></div>
+        <div className="stat" key={label}><strong>{n ?? 0}</strong><span>{label}</span></div>
       ))}
     </div>
   );
@@ -77,7 +82,9 @@ function ApprovalsTab({ onPending }) {
   const [reason, setReason] = useState('');
   const [busyId, setBusyId] = useState('');
 
-  useEffect(() => { if (data) onPending(data.length); }, [data, onPending]);
+  useEffect(() => {
+    if (Array.isArray(data)) onPending(data.length);
+  }, [data, onPending]);
 
   const changed = () => {
     reload();
@@ -85,9 +92,10 @@ function ApprovalsTab({ onPending }) {
   };
 
   const approve = async (post) => {
-    setBusyId(post.id);
+    const postId = post.id || post._id;
+    setBusyId(postId);
     try {
-      await api(`/admin/posts/${post.id}/approve`, 'PATCH');
+      await api(`/admin/posts/${postId}/approve`, 'PATCH');
       toast('Approved. The post is now live.');
       changed();
     } catch (err) {
@@ -97,9 +105,11 @@ function ApprovalsTab({ onPending }) {
   };
 
   const reject = async () => {
-    setBusyId(rejecting.id);
+    if (!rejecting) return;
+    const postId = rejecting.id || rejecting._id;
+    setBusyId(postId);
     try {
-      await api(`/admin/posts/${rejecting.id}/reject`, 'PATCH', { reason: reason.trim() });
+      await api(`/admin/posts/${postId}/reject`, 'PATCH', { reason: reason.trim() });
       toast('Post rejected');
       changed();
     } catch (err) {
@@ -120,9 +130,13 @@ function ApprovalsTab({ onPending }) {
     <>
       <div className="grid">
         {data.map((p) => {
-          const expired = new Date(p.expiresAt) < new Date();
+          const postId = p.id || p._id;
+          const expired = p.expiresAt ? new Date(p.expiresAt) < new Date() : false;
+          const donorName = p.donor?.name || 'Unknown donor';
+          const donorEmail = p.donor?.email;
+
           return (
-            <article className="card" key={p.id}>
+            <article className="card" key={postId}>
               {p.imageUrl && <img className="card-img" src={p.imageUrl} alt={p.title} loading="lazy" />}
               <div className="card-top">
                 <div>
@@ -132,14 +146,23 @@ function ApprovalsTab({ onPending }) {
                 <span className="chip PENDING">Pending</span>
               </div>
               {p.description && <p className="desc">{p.description}</p>}
-              <p className="meta">Pickup: {p.address}, {p.area}, {p.city}</p>
+              <p className="meta">
+                Pickup: {[p.address, p.area, p.city].filter(Boolean).join(', ')}
+              </p>
               <p className="meta">Best before: {fmtDate(p.expiresAt)}</p>
-              <p className="meta">Posted by {p.donor.name} ({p.donor.email})</p>
+              <p className="meta">
+                Posted by {donorName}
+                {donorEmail ? ` (${donorEmail})` : ''}
+              </p>
               {expired && <p className="note-line bad">This post has already expired.</p>}
               <div className="spacer" />
               <div className="modal-actions" style={{ marginTop: 4 }}>
-                <button className="btn btn-danger" onClick={() => setRejecting(p)} disabled={busyId === p.id}>Reject</button>
-                <LoadingButton busy={busyId === p.id} busyText="Approving..." onClick={() => approve(p)}>Approve</LoadingButton>
+                <button className="btn btn-danger" onClick={() => setRejecting(p)} disabled={busyId === postId}>
+                  Reject
+                </button>
+                <LoadingButton busy={busyId === postId} busyText="Approving..." onClick={() => approve(p)}>
+                  Approve
+                </LoadingButton>
               </div>
             </article>
           );
@@ -150,12 +173,21 @@ function ApprovalsTab({ onPending }) {
         <Modal onClose={() => setRejecting(null)}>
           <h2>Reject this post?</h2>
           <p className="muted">"{rejecting.title}" will not go live. You can tell the donor why (optional).</p>
-          <label className="field"><span>Reason</span>
-            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="For example: please add a clearer pickup address" autoFocus />
+          <label className="field">
+            <span>Reason</span>
+            <input
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              maxLength={200}
+              placeholder="For example: please add a clearer pickup address"
+              autoFocus
+            />
           </label>
           <div className="modal-actions">
             <button className="btn btn-ghost" onClick={() => setRejecting(null)}>Cancel</button>
-            <button className="btn btn-primary" style={{ background: 'var(--chili)' }} onClick={reject}>Reject post</button>
+            <button className="btn btn-primary" style={{ background: 'var(--chili)' }} onClick={reject}>
+              Reject post
+            </button>
           </div>
         </Modal>
       )}
@@ -170,8 +202,10 @@ function PostsTab() {
   const [toDelete, setToDelete] = useState(null);
 
   const remove = async () => {
+    if (!toDelete) return;
+    const postId = toDelete.id || toDelete._id;
     try {
-      await api('/admin/posts/' + toDelete.id, 'DELETE');
+      await api('/admin/posts/' + postId, 'DELETE');
       toast('Post deleted');
       reload();
     } catch (err) {
@@ -195,18 +229,28 @@ function PostsTab() {
           </thead>
           <tbody>
             {data.map((p) => {
+              const postId = p.id || p._id;
               const status = displayStatus(p);
+              const donorName = p.donor?.name || p.donorId || 'Unknown donor';
+              const donorEmail = p.donor?.email;
+              const claimedByName = p.claimedBy?.name;
+
               return (
-                <tr key={p.id}>
+                <tr key={postId}>
                   <td><strong>{p.title}</strong><small>{p.quantity}</small></td>
-                  <td>{p.donor.name}<small>{p.donor.email}</small></td>
-                  <td>{p.area}, {p.city}</td>
                   <td>
-                    <span className={`chip ${status}`}>{STATUS_LABEL[status]}</span>
-                    {p.claimedBy && <small>by {p.claimedBy.name}</small>}
+                    {donorName}
+                    {donorEmail && <small>{donorEmail}</small>}
+                  </td>
+                  <td>{[p.area, p.city].filter(Boolean).join(', ')}</td>
+                  <td>
+                    <span className={`chip ${status}`}>{STATUS_LABEL[status] || status}</span>
+                    {claimedByName && <small>by {claimedByName}</small>}
                   </td>
                   <td>{fmtDate(p.expiresAt)}</td>
-                  <td><button className="btn btn-danger btn-sm" onClick={() => setToDelete(p)}>Delete</button></td>
+                  <td>
+                    <button className="btn btn-danger btn-sm" onClick={() => setToDelete(p)}>Delete</button>
+                  </td>
                 </tr>
               );
             })}
@@ -220,7 +264,9 @@ function PostsTab() {
           <p className="muted">"{toDelete.title}" will be removed for everyone. This can't be undone.</p>
           <div className="modal-actions">
             <button className="btn btn-ghost" onClick={() => setToDelete(null)}>Keep it</button>
-            <button className="btn btn-primary" style={{ background: 'var(--chili)' }} onClick={remove}>Delete post</button>
+            <button className="btn btn-primary" style={{ background: 'var(--chili)' }} onClick={remove}>
+              Delete post
+            </button>
           </div>
         </Modal>
       )}
@@ -254,26 +300,34 @@ function UsersTab() {
           <tr><th>Name</th><th>Role</th><th>City</th><th>Activity</th><th>Joined</th></tr>
         </thead>
         <tbody>
-          {data.map((u) => (
-            <tr key={u.id}>
-              <td><strong>{u.name}</strong><small>{u.email}</small></td>
-              <td>
-                <select
-                  aria-label={`Role for ${u.name}`}
-                  value={u.role === 'ADMIN' ? 'ADMIN' : 'MEMBER'}
-                  disabled={u.id === me.id}
-                  title={u.id === me.id ? "You can't change your own role" : undefined}
-                  onChange={(e) => changeRole(u.id, e.target.value)}
-                >
-                  <option value="MEMBER">Member</option>
-                  <option value="ADMIN">Admin</option>
-                </select>
-              </td>
-              <td>{u.city || '-'}</td>
-              <td>{u._count.posts} posted<small>{u._count.claims} claimed</small></td>
-              <td>{fmtDay(u.createdAt)}</td>
-            </tr>
-          ))}
+          {data.map((u) => {
+            const userId = u.id || u._id;
+            const isSelf = me && (userId === me.id || userId === me._id);
+
+            return (
+              <tr key={userId}>
+                <td><strong>{u.name}</strong><small>{u.email}</small></td>
+                <td>
+                  <select
+                    aria-label={`Role for ${u.name}`}
+                    value={u.role === 'ADMIN' ? 'ADMIN' : 'MEMBER'}
+                    disabled={isSelf}
+                    title={isSelf ? "You can't change your own role" : undefined}
+                    onChange={(e) => changeRole(userId, e.target.value)}
+                  >
+                    <option value="MEMBER">Member</option>
+                    <option value="ADMIN">Admin</option>
+                  </select>
+                </td>
+                <td>{u.city || '-'}</td>
+                <td>
+                  {u._count?.posts ?? 0} posted
+                  <small>{u._count?.claims ?? 0} claimed</small>
+                </td>
+                <td>{fmtDay(u.createdAt)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -286,7 +340,7 @@ function MessagesTab({ onUnread }) {
   const { data, error, reload } = useAdminData('/admin/messages');
 
   useEffect(() => {
-    if (data) onUnread(data.filter((m) => !m.isRead).length);
+    if (Array.isArray(data)) onUnread(data.filter((m) => !m.isRead).length);
   }, [data, onUnread]);
 
   const act = async (path, method, successText) => {
@@ -305,27 +359,30 @@ function MessagesTab({ onUnread }) {
     return <EmptyState title="No messages yet" text="Messages from the Contact us page will show up here." />;
   }
 
-  return data.map((m) => (
-    <article key={m.id} className={'msg' + (m.isRead ? '' : ' unread')}>
-      <div className="msg-head">
-        <div><strong>{m.name}</strong> <a href={`mailto:${m.email}`}>{m.email}</a></div>
-        <span className="muted">{fmtDate(m.createdAt)}</span>
-      </div>
-      {m.subject && <p><strong>{m.subject}</strong></p>}
-      <p>{m.message}</p>
-      <div className="msg-actions">
-        <a className="btn btn-ghost btn-sm" href={`mailto:${m.email}`}>Reply by email</a>
-        {!m.isRead && (
-          <button className="btn btn-ghost btn-sm" onClick={() => act(`/admin/messages/${m.id}/read`, 'PATCH')}>
-            Mark as read
+  return data.map((m) => {
+    const msgId = m.id || m._id;
+    return (
+      <article key={msgId} className={'msg' + (m.isRead ? '' : ' unread')}>
+        <div className="msg-head">
+          <div><strong>{m.name}</strong> <a href={`mailto:${m.email}`}>{m.email}</a></div>
+          <span className="muted">{fmtDate(m.createdAt)}</span>
+        </div>
+        {m.subject && <p><strong>{m.subject}</strong></p>}
+        <p>{m.message}</p>
+        <div className="msg-actions">
+          <a className="btn btn-ghost btn-sm" href={`mailto:${m.email}`}>Reply by email</a>
+          {!m.isRead && (
+            <button className="btn btn-ghost btn-sm" onClick={() => act(`/admin/messages/${msgId}/read`, 'PATCH')}>
+              Mark as read
+            </button>
+          )}
+          <button className="btn btn-danger btn-sm" onClick={() => act('/admin/messages/' + msgId, 'DELETE', 'Message deleted')}>
+            Delete
           </button>
-        )}
-        <button className="btn btn-danger btn-sm" onClick={() => act('/admin/messages/' + m.id, 'DELETE', 'Message deleted')}>
-          Delete
-        </button>
-      </div>
-    </article>
-  ));
+        </div>
+      </article>
+    );
+  });
 }
 
 export default function Admin() {

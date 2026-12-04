@@ -1,8 +1,7 @@
-const prisma = require('../config/db');
+const ContactMessage = require('../models/ContactMessage');
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// POST /api/contact  (public)
 const submitMessage = async (req, res) => {
   try {
     const { name, email, subject, message } = req.body || {};
@@ -22,8 +21,11 @@ const submitMessage = async (req, res) => {
       return res.status(400).json({ error: 'One of your answers is too long' });
     }
 
-    await prisma.contactMessage.create({
-      data: { name: n, email: e, subject: s || null, message: m },
+    await ContactMessage.create({
+      name: n,
+      email: e,
+      subject: s || null,
+      message: m,
     });
 
     res.status(201).json({ message: 'Message received' });

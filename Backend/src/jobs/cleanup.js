@@ -1,43 +1,42 @@
-const prisma = require('../config/db');
+const FoodPost = require('../models/FoodPost');
+const PasswordResetToken = require('../models/PasswordResetToken');
 const { deleteImage } = require('../utils/cloudinary');
 
 const HOUR = 60 * 60 * 1000;
-const KEEP_DAYS = 30; // how long expired posts are kept before they are deleted
+const KEEP_DAYS = 30;
 
 async function runCleanup() {
   const now = new Date();
 
-  // 1. Food nobody collected in time is marked as expired
-  const expired = await prisma.foodPost.updateMany({
-    where: { status: 'AVAILABLE', expiresAt: { lt: now } },
-    data: { status: 'EXPIRED' },
-  });
+  const expired = await FoodPost.updateMany(
+    { status: 'AVAILABLE', expiresAt: { $lt: now } },
+    { $set: { status: 'EXPIRED' } }
+  );
 
-  // 2. Expired posts older than KEEP_DAYS are deleted, together with their photos
   const cutoff = new Date(Date.now() - KEEP_DAYS * 24 * HOUR);
-  const old = await prisma.foodPost.findMany({
-    where: { status: 'EXPIRED', expiresAt: { lt: cutoff } },
-    select: { id: true, imagePublicId: true },
-  });
+  const old = await FoodPost.find({ status: 'EXPIRED', expiresAt: { $lt: cutoff } })
+    .select('_id imagePublicId')
+    .lean();
+
   let removed = 0;
   if (old.length > 0) {
-    const result = await prisma.foodPost.deleteMany({ where: { id: { in: old.map((p) => p.id) } } });
-    removed = result.count;
+    const result = await FoodPost.deleteMany({ _id: { $in: old.map((p) => p._id) } });
+    removed = result.deletedCount || 0;
     for (const post of old) await deleteImage(post.imagePublicId);
   }
 
-  // 3. Password reset links that ran out are deleted
-  await prisma.passwordResetToken.deleteMany({ where: { expiresAt: { lt: now } } });
+  await PasswordResetToken.deleteMany({ expiresAt: { $lt: now } });
 
-  if (expired.count || removed) {
-    console.log(`Cleanup: ${expired.count} post(s) marked expired, ${removed} old post(s) deleted`);
+  const markedCount = expired.modifiedCount || 0;
+  if (markedCount || removed) {
+    console.log(`Cleanup: ${markedCount} post(s) marked expired, ${removed} old post(s) deleted`);
   }
-  return { expired: expired.count, removed };
+  return { expired: markedCount, removed };
 }
 
-// Runs shortly after the server starts, then every hour
 function startCleanupJob() {
-  const safeRun = () => runCleanup().catch((error) => console.error('Cleanup failed:', error.message));
+  const safeRun = () =>
+    runCleanup().catch((error) => console.error('Cleanup failed:', error.message));
   setTimeout(safeRun, 10 * 1000).unref();
   setInterval(safeRun, HOUR).unref();
 }

@@ -1,17 +1,20 @@
 const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const prisma = require('../config/db');
+const User = require('../models/User');
+const PasswordResetToken = require('../models/PasswordResetToken');
 const { sendMail, clientUrl } = require('../utils/mailer');
 
 const MIN_PASSWORD = 8;
 const RESET_MINUTES = 60;
 
 const makeToken = (user) =>
-  jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '7d' });
+  jwt.sign({ id: String(user._id || user.id), role: user.role }, process.env.JWT_SECRET, {
+    expiresIn: '7d',
+  });
 
 const safeUser = (user) => ({
-  id: user.id,
+  id: String(user._id || user.id),
   name: user.name,
   email: user.email,
   role: user.role,
@@ -19,8 +22,6 @@ const safeUser = (user) => ({
 
 const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
 
-// Everyone signs up the same way. One account can both donate and receive food.
-// (The role column now only matters for ADMIN.)
 const signup = async (req, res) => {
   try {
     const { name, password, city, phone } = req.body || {};
@@ -36,25 +37,26 @@ const signup = async (req, res) => {
       return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD} characters` });
     }
 
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const existing = await User.findOne({ email });
     if (existing) {
       return res.status(409).json({ error: 'Email already registered' });
     }
 
     const passwordHash = await bcrypt.hash(String(password), 10);
 
-    const user = await prisma.user.create({
-      data: {
-        name: String(name).trim(),
-        email,
-        passwordHash,
-        city: city ? String(city).trim().slice(0, 100) : null,
-        phone: phone ? String(phone).trim().slice(0, 30) : null,
-      },
+    const user = await User.create({
+      name: String(name).trim(),
+      email,
+      passwordHash,
+      city: city ? String(city).trim().slice(0, 100) : null,
+      phone: phone ? String(phone).trim().slice(0, 30) : null,
     });
 
     res.status(201).json({ token: makeToken(user), user: safeUser(user) });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ error: 'Email already registered' });
+    }
     console.error(error);
     res.status(500).json({ error: 'Something went wrong' });
   }
@@ -69,7 +71,7 @@ const login = async (req, res) => {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await User.findOne({ email });
     if (!user) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
@@ -86,8 +88,6 @@ const login = async (req, res) => {
   }
 };
 
-// POST /api/auth/forgot-password   body: { email }
-// The answer is always the same, so nobody can use this to find out who has an account.
 const forgotPassword = async (req, res) => {
   try {
     const email = String((req.body || {}).email || '').trim().toLowerCase();
@@ -96,18 +96,15 @@ const forgotPassword = async (req, res) => {
     const reply = () =>
       res.json({ message: 'If an account with that email exists, we have sent a link to reset the password.' });
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await User.findOne({ email });
     if (!user) return reply();
 
-    // Only the hash of the secret code is stored. The real code exists only in the email.
     const token = crypto.randomBytes(32).toString('hex');
-    await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } });
-    await prisma.passwordResetToken.create({
-      data: {
-        userId: user.id,
-        tokenHash: sha256(token),
-        expiresAt: new Date(Date.now() + RESET_MINUTES * 60 * 1000),
-      },
+    await PasswordResetToken.deleteMany({ userId: user._id });
+    await PasswordResetToken.create({
+      userId: user._id,
+      tokenHash: sha256(token),
+      expiresAt: new Date(Date.now() + RESET_MINUTES * 60 * 1000),
     });
 
     const link = `${clientUrl()}/reset-password?token=${token}`;
@@ -125,7 +122,6 @@ const forgotPassword = async (req, res) => {
           `<p>If you did not ask for this, you can ignore this email. Your password has not changed.</p>`,
       });
     } catch (mailError) {
-      // The person still gets the same answer; the problem is logged for you
       console.error('Could not send the reset email:', mailError.message);
     }
 
@@ -136,7 +132,6 @@ const forgotPassword = async (req, res) => {
   }
 };
 
-// POST /api/auth/reset-password   body: { token, password }
 const resetPassword = async (req, res) => {
   try {
     const { token, password } = req.body || {};
@@ -148,9 +143,7 @@ const resetPassword = async (req, res) => {
       return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD} characters` });
     }
 
-    const record = await prisma.passwordResetToken.findUnique({
-      where: { tokenHash: sha256(String(token)) },
-    });
+    const record = await PasswordResetToken.findOne({ tokenHash: sha256(String(token)) });
     if (!record || record.expiresAt < new Date()) {
       return res
         .status(400)
@@ -158,10 +151,8 @@ const resetPassword = async (req, res) => {
     }
 
     const passwordHash = await bcrypt.hash(String(password), 10);
-    await prisma.$transaction([
-      prisma.user.update({ where: { id: record.userId }, data: { passwordHash } }),
-      prisma.passwordResetToken.deleteMany({ where: { userId: record.userId } }),
-    ]);
+    await User.findByIdAndUpdate(record.userId, { passwordHash });
+    await PasswordResetToken.deleteMany({ userId: record.userId });
 
     res.json({ message: 'Your password has been changed. You can log in now.' });
   } catch (error) {
