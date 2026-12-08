@@ -51,8 +51,9 @@ img {
 .container {
   width: 100%;
   max-width: 1120px;
-  margin: 0 auto;
-  padding: 0 24px;
+  min-width: 0;
+  margin: 0 auto 20px;
+  padding: 0 28px 16px;
 }
 
 /* ---------- Navigation ---------- */
@@ -70,6 +71,8 @@ img {
   align-items: center;
   gap: 24px;
   min-height: 68px;
+  margin-bottom: 0;
+  padding-bottom: 0;
 }
 
 .brand {
@@ -90,6 +93,7 @@ img {
   align-items: center;
   gap: 6px;
   flex: 1;
+  min-width: 0;
 }
 
 .nav-menu a {
@@ -170,7 +174,7 @@ img {
   right: 0;
   top: calc(100% + 12px);
   width: 250px;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - 32px);
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -402,7 +406,9 @@ input:disabled {
   overflow: hidden;
   color: #fff;
   background: var(--pine);
-  padding: 76px 0 84px;
+  padding: 76px 12px 88px;
+  margin-bottom: 24px;
+  max-width: 100%;
 }
 
 .hero::before {
@@ -423,6 +429,7 @@ input:disabled {
   grid-template-columns: 1.15fr 0.85fr;
   gap: 48px;
   align-items: center;
+  min-width: 0;
 }
 
 .hero h1 {
@@ -475,6 +482,7 @@ input:disabled {
   border-radius: 18px;
   padding: 24px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+  min-width: 0;
 }
 
 .spotlight h3 {
@@ -493,8 +501,12 @@ input:disabled {
 
 /* ---------- Sections ---------- */
 .section {
-  padding-block: 56px;
+  padding-top: 20px;
+  padding-bottom: 64px;
+  padding-inline: 8px;
+  margin-bottom: 24px;
   max-width: 100%;
+  min-width: 0;
 }
 
 .section-head {
@@ -504,6 +516,7 @@ input:disabled {
   gap: 16px;
   flex-wrap: wrap;
   margin-bottom: 24px;
+  min-width: 0;
 }
 
 .section-head h2 {
@@ -533,8 +546,8 @@ input:disabled {
   top: 68px;
   z-index: 10;
   background: var(--bg);
-  padding: 12px 0 6px;
-  margin-bottom: 12px;
+  padding: 12px 0 10px;
+  margin-bottom: 16px;
 }
 
 .chips {
@@ -572,6 +585,8 @@ input:disabled {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 20px;
+  padding-bottom: 12px;
+  min-width: 0;
 }
 
 .step {
@@ -579,6 +594,7 @@ input:disabled {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 24px;
+  min-width: 0;
 }
 
 .step b {
@@ -608,6 +624,7 @@ input:disabled {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr));
   gap: 20px;
   min-width: 0;
+  padding-bottom: 12px;
 }
 
 .card {
@@ -633,6 +650,7 @@ input:disabled {
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
+  min-width: 0;
 }
 
 .card-top > div {
@@ -685,7 +703,7 @@ input:disabled {
   display: block;
   width: 100%;
   max-width: 100%;
-  margin: 0 0 4px;
+  margin: 0 0 6px;
   aspect-ratio: 16 / 10;
   object-fit: cover;
   border-radius: 10px;
@@ -695,6 +713,7 @@ input:disabled {
 .card-actions {
   display: grid;
   gap: 10px;
+  padding-top: 4px;
 }
 
 .own-note {
@@ -830,9 +849,11 @@ input:disabled {
 .empty {
   text-align: center;
   padding: 44px 24px;
+  margin-bottom: 16px;
   background: #fff;
   border: 1.5px dashed var(--line);
   border-radius: var(--radius);
+  min-width: 0;
 }
 
 .empty h3 {
@@ -865,6 +886,8 @@ input:disabled {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   gap: 16px;
   margin: 24px 0 32px;
+  padding-bottom: 12px;
+  min-width: 0;
 }
 
 .stat {
@@ -872,6 +895,7 @@ input:disabled {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 20px;
+  min-width: 0;
 }
 
 .stat strong {
@@ -896,7 +920,7 @@ input:disabled {
   background: rgba(10, 30, 24, 0.55);
   display: grid;
   place-items: center;
-  padding: 16px;
+  padding: 18px;
   animation: fade 0.2s ease;
 }
 
@@ -1057,6 +1081,8 @@ input:disabled {
   min-height: max(560px, calc(100dvh - 300px));
   display: grid;
   grid-template-columns: 1fr 1fr;
+  padding: 0 8px 24px;
+  min-width: 0;
 }
 
 .auth-side {
@@ -1069,6 +1095,7 @@ input:disabled {
   justify-content: center;
   gap: 24px;
   padding: 56px;
+  border-radius: var(--radius);
 }
 
 .auth-side::before {
@@ -1112,11 +1139,13 @@ input:disabled {
   display: grid;
   place-items: center;
   padding: 36px 24px;
+  min-width: 0;
 }
 
 .auth-box {
   width: 100%;
   max-width: 400px;
+  min-width: 0;
 }
 
 .seg {
@@ -1232,7 +1261,9 @@ input:disabled {
   overflow: hidden;
   background: var(--pine);
   color: #fff;
-  padding: 52px 0 58px;
+  padding: 52px 12px 58px;
+  margin-bottom: 24px;
+  max-width: 100%;
 }
 
 .page-head::before {
@@ -1249,6 +1280,8 @@ input:disabled {
 
 .page-head .container {
   position: relative;
+  margin-bottom: 0;
+  padding-bottom: 0;
 }
 
 .page-head h1 {
@@ -1270,6 +1303,8 @@ input:disabled {
   grid-template-columns: 1.1fr 0.9fr;
   gap: 40px;
   align-items: start;
+  padding-bottom: 12px;
+  min-width: 0;
 }
 
 .two-col > * {
@@ -1321,6 +1356,8 @@ input:disabled {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 20px;
+  padding-bottom: 12px;
+  min-width: 0;
 }
 
 .info-card {
@@ -1328,6 +1365,7 @@ input:disabled {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 22px;
+  min-width: 0;
 }
 
 .info-card h3 {
@@ -1345,7 +1383,7 @@ details.faq {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 0 20px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 details.faq summary {
@@ -1399,6 +1437,7 @@ details.faq p {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
 }
 
 .side-stack > :last-child {
@@ -1575,6 +1614,8 @@ details.faq p {
   background: #fff;
   border: 1px solid var(--line);
   border-radius: var(--radius);
+  margin-bottom: 16px;
+  max-width: 100%;
 }
 
 table {
@@ -1614,7 +1655,8 @@ td select {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 20px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
+  min-width: 0;
 }
 
 .msg.unread {
@@ -1649,13 +1691,18 @@ td select {
 .band {
   background: #fff;
   border-bottom: 1px solid var(--line);
+  margin-bottom: 24px;
+  padding: 0 8px 12px;
+  max-width: 100%;
 }
 
 .band-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 24px;
-  padding: 28px 0;
+  padding: 28px 28px 16px;
+  margin-bottom: 0;
+  min-width: 0;
 }
 
 .band strong {
@@ -1676,12 +1723,16 @@ td select {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 20px;
+  padding-bottom: 12px;
+  min-width: 0;
 }
 
 .tips-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 20px;
+  padding-bottom: 12px;
+  min-width: 0;
 }
 
 .tip-photo {
@@ -1699,6 +1750,7 @@ td select {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 24px;
+  min-width: 0;
 }
 
 .tip-card h3 {
@@ -1725,11 +1777,13 @@ td select {
   color: #fff;
   border-radius: 20px;
   padding: 36px 32px;
+  margin-bottom: 16px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 20px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .cta-band h2 {
@@ -1807,28 +1861,34 @@ td select {
   display: flex;
   flex-direction: column;
   overflow-x: clip;
+  max-width: 100%;
 }
 
 .app > .page {
   flex: 1;
   animation: fade 0.35s ease;
   min-width: 0;
+  max-width: 100%;
+  padding: 0 6px 24px;
 }
 
 .site-footer {
   background: var(--pine);
   color: rgba(255, 255, 255, 0.78);
   border-top: 0;
-  padding: 0;
+  padding: 12px 8px 8px;
   margin-top: 56px;
   font-size: 15px;
+  max-width: 100%;
 }
 
 .footer-grid {
   display: grid;
   grid-template-columns: 1.5fr 1fr 1fr 1.4fr;
   gap: 32px;
-  padding: 48px 24px 32px;
+  padding: 48px 28px 32px;
+  margin-bottom: 0;
+  min-width: 0;
 }
 
 .footer-brand .brand {
@@ -1884,7 +1944,8 @@ td select {
 
 .footer-bottom {
   border-top: 1px solid rgba(255, 255, 255, 0.14);
-  padding: 18px 24px;
+  padding: 18px 28px 22px;
+  margin-bottom: 0;
   display: flex;
   justify-content: space-between;
   gap: 12px;
@@ -1912,7 +1973,7 @@ td select {
     border-bottom: 1px solid var(--line);
     flex-direction: column;
     align-items: stretch;
-    padding: 12px 18px 18px;
+    padding: 12px 22px 18px;
     box-shadow: 0 16px 30px rgba(14, 59, 47, 0.1);
     z-index: 35;
   }
@@ -1944,7 +2005,8 @@ td select {
 
 @media (max-width: 820px) {
   .hero {
-    padding: 48px 0 56px;
+    padding: 48px 10px 56px;
+    margin-bottom: 20px;
   }
 
   .hero-grid,
@@ -1965,7 +2027,7 @@ td select {
   .footer-grid {
     grid-template-columns: 1fr 1fr;
     gap: 24px;
-    padding: 36px 18px 24px;
+    padding: 36px 22px 24px;
   }
 
   .footer-brand {
@@ -1973,8 +2035,8 @@ td select {
   }
 
   .toasts {
-    left: 16px;
-    right: 16px;
+    left: 18px;
+    right: 18px;
   }
 
   .toast {
@@ -1984,11 +2046,15 @@ td select {
 
 @media (max-width: 560px) {
   .container {
-    padding: 0 18px;
+    padding: 0 22px 16px;
+    margin-bottom: 18px;
   }
 
   .section {
-    padding-block: 40px;
+    padding-top: 18px;
+    padding-bottom: 52px;
+    padding-inline: 6px;
+    margin-bottom: 20px;
   }
 
   .section-head {
@@ -2003,7 +2069,7 @@ td select {
   }
 
   .band-grid {
-    padding: 22px 0;
+    padding: 22px 22px 14px;
   }
 
   .band strong {
@@ -2039,6 +2105,10 @@ td select {
 }
 
 @media (max-width: 480px) {
+  .container {
+    padding: 0 20px 16px;
+  }
+
   .brand {
     font-size: 18px;
     gap: 8px;
@@ -2061,11 +2131,11 @@ td select {
 
   .footer-grid {
     grid-template-columns: 1fr;
-    padding: 32px 18px 20px;
+    padding: 32px 20px 20px;
   }
 
   .footer-bottom {
-    padding: 16px 18px;
+    padding: 16px 20px 20px;
   }
 }
 
