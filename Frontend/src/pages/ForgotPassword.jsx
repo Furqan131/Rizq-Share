@@ -3,23 +3,31 @@ import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { SuccessMark } from '../components/icons.jsx';
 import { LoadingButton } from '../components/ui.jsx';
+import { validateEmail } from '../utils/validators.js';
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
+  const [shakeKey, setShakeKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
 
   const submit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!email.trim()) { setError('Please enter your email.'); return; }
+    const msg = validateEmail(email);
+    if (msg) {
+      setError(msg);
+      setShakeKey((k) => k + 1);
+      return;
+    }
     setBusy(true);
     try {
       await api('/auth/forgot-password', 'POST', { email: email.trim() });
       setSent(true);
     } catch (err) {
       setError(err.message);
+      setShakeKey((k) => k + 1);
     }
     setBusy(false);
   };
@@ -42,9 +50,18 @@ export default function ForgotPassword() {
             <p className="muted">Enter the email you signed up with, and we'll send you a link to choose a new password.</p>
             <form onSubmit={submit} noValidate>
               <label className="field"><span>Email</span>
-                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoFocus />
+                <input
+                  className={error ? 'input-invalid' : ''}
+                  type="email"
+                  value={email}
+                  onChange={(e) => { setEmail(e.target.value); if (error) setError(''); }}
+                  onBlur={() => { const m = validateEmail(email); if (email.trim() || error) setError(m); }}
+                  placeholder="name@example.com"
+                  autoComplete="email"
+                  autoFocus
+                />
               </label>
-              <p className="error-text" role="alert">{error}</p>
+              <p key={shakeKey} className={'error-text' + (error ? ' shake' : '')} role="alert">{error}</p>
               <LoadingButton type="submit" className="btn btn-primary btn-block" busy={busy} busyText="Sending...">
                 Send reset link
               </LoadingButton>

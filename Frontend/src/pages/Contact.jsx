@@ -4,10 +4,9 @@ import { api } from '../api.js';
 import { SuccessMark } from '../components/icons.jsx';
 import { LoadingButton } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { validateEmail, validateName, validateRequiredText } from '../utils/validators.js';
 
-// Put your real contact email here (for example 'hello@yourdomain.com') to show it on this page
 const CONTACT_EMAIL = '';
-
 const SUBJECTS = ['General question', 'Report a post', 'Feedback or idea', 'Partnership or NGO', 'Something else'];
 
 export default function Contact() {
@@ -18,19 +17,48 @@ export default function Contact() {
     subject: SUBJECTS[0],
     message: '',
   });
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
+  const [shakeKey, setShakeKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [sentTo, setSentTo] = useState('');
 
-  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const checkField = (key, val) => {
+    if (key === 'name') return validateName(val, 'name');
+    if (key === 'email') return validateEmail(val);
+    if (key === 'message') return validateRequiredText(val, 'Please write a message.', 5);
+    return '';
+  };
+
+  const set = (key) => (e) => {
+    const val = e.target.value;
+    setForm((prev) => ({ ...prev, [key]: val }));
+    if (fieldErrors[key]) {
+      setFieldErrors((prev) => ({ ...prev, [key]: checkField(key, val) }));
+    }
+    if (error) setError('');
+  };
+
+  const onBlur = (key) => () => {
+    setFieldErrors((prev) => ({ ...prev, [key]: checkField(key, form[key]) }));
+  };
 
   const submit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!form.name.trim() || !form.email.trim() || !form.message.trim()) {
-      setError('Please fill in your name, email and message.');
+    const next = {
+      name: checkField('name', form.name),
+      email: checkField('email', form.email),
+      message: checkField('message', form.message),
+    };
+    setFieldErrors(next);
+    const first = Object.values(next).find(Boolean);
+    if (first) {
+      setError(first);
+      setShakeKey((k) => k + 1);
       return;
     }
+
     setBusy(true);
     try {
       await api('/contact', 'POST', {
@@ -42,6 +70,7 @@ export default function Contact() {
       setSentTo(form.email.trim());
     } catch (err) {
       setError(err.message);
+      setShakeKey((k) => k + 1);
       setBusy(false);
     }
   };
@@ -65,7 +94,7 @@ export default function Contact() {
                 <p className="muted">Thanks for writing to us. We'll reply to {sentTo}.</p>
                 <button
                   className="btn btn-ghost"
-                  onClick={() => { setSentTo(''); setBusy(false); setForm({ ...form, message: '' }); }}
+                  onClick={() => { setSentTo(''); setBusy(false); setForm({ ...form, message: '' }); setFieldErrors({}); }}
                 >
                   Send another message
                 </button>
@@ -76,10 +105,25 @@ export default function Contact() {
                 <form onSubmit={submit} noValidate>
                   <div className="row">
                     <label className="field"><span>Your name</span>
-                      <input value={form.name} onChange={set('name')} autoComplete="name" />
+                      <input
+                        className={fieldErrors.name ? 'input-invalid' : ''}
+                        value={form.name}
+                        onChange={set('name')}
+                        onBlur={onBlur('name')}
+                        autoComplete="name"
+                      />
+                      {fieldErrors.name && <small className="field-err">{fieldErrors.name}</small>}
                     </label>
                     <label className="field"><span>Email</span>
-                      <input type="email" value={form.email} onChange={set('email')} autoComplete="email" />
+                      <input
+                        className={fieldErrors.email ? 'input-invalid' : ''}
+                        type="email"
+                        value={form.email}
+                        onChange={set('email')}
+                        onBlur={onBlur('email')}
+                        autoComplete="email"
+                      />
+                      {fieldErrors.email && <small className="field-err">{fieldErrors.email}</small>}
                     </label>
                   </div>
                   <label className="field"><span>What is this about?</span>
@@ -88,9 +132,18 @@ export default function Contact() {
                     </select>
                   </label>
                   <label className="field"><span>Message</span>
-                    <textarea rows={6} maxLength={2000} value={form.message} onChange={set('message')} placeholder="Write your message here" />
+                    <textarea
+                      className={fieldErrors.message ? 'input-invalid' : ''}
+                      rows={6}
+                      maxLength={2000}
+                      value={form.message}
+                      onChange={set('message')}
+                      onBlur={onBlur('message')}
+                      placeholder="Write your message here"
+                    />
+                    {fieldErrors.message && <small className="field-err">{fieldErrors.message}</small>}
                   </label>
-                  <p className="error-text" role="alert">{error}</p>
+                  <p key={shakeKey} className={'error-text' + (error ? ' shake' : '')} role="alert">{error}</p>
                   <LoadingButton type="submit" busy={busy} busyText="Sending...">Send message</LoadingButton>
                 </form>
               </>
@@ -127,7 +180,6 @@ export default function Contact() {
           </aside>
         </div>
       </main>
-
     </>
   );
 }

@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useDonate } from '../hooks/useDonate.js';
 import { displayStatus, fmtDay } from '../utils.js';
+import { validateName, validatePhone } from '../utils/validators.js';
 
 export default function Profile() {
   const { login } = useAuth();
@@ -14,13 +15,16 @@ export default function Profile() {
   const [activity, setActivity] = useState(null);
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({ name: '', city: '', phone: '' });
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
+  const [shakeKey, setShakeKey] = useState(0);
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const fill = (u) => {
     setProfile(u);
     setForm({ name: u.name, city: u.city || '', phone: u.phone || '' });
+    setFieldErrors({});
   };
 
   const load = () => {
@@ -30,7 +34,6 @@ export default function Profile() {
 
   useEffect(load, []);
 
-  // Small summary shown beside the form (if it fails, the card simply stays hidden)
   useEffect(() => {
     Promise.all([api('/posts/my/posts'), api('/posts/my/claims')])
       .then(([posts, claims]) => setActivity({
@@ -41,11 +44,46 @@ export default function Profile() {
       .catch(() => {});
   }, []);
 
-  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const checkField = (key, val) => {
+    if (key === 'name') return validateName(val, 'name');
+    if (key === 'phone') return validatePhone(val, { required: false });
+    if (key === 'city' && val.trim() && val.trim().length < 2) {
+      return 'City must be at least 2 characters.';
+    }
+    return '';
+  };
+
+  const set = (key) => (e) => {
+    const val = e.target.value;
+    setForm((prev) => ({ ...prev, [key]: val }));
+    if (fieldErrors[key]) {
+      setFieldErrors((prev) => ({ ...prev, [key]: checkField(key, val) }));
+    }
+    if (error) setError('');
+  };
+
+  const onBlur = (key) => () => {
+    setFieldErrors((prev) => ({ ...prev, [key]: checkField(key, form[key]) }));
+  };
 
   const save = async (e) => {
     e.preventDefault();
     setError('');
+
+    const nextErrors = {
+      name: checkField('name', form.name),
+      city: checkField('city', form.city),
+      phone: checkField('phone', form.phone),
+    };
+    setFieldErrors(nextErrors);
+
+    const first = Object.values(nextErrors).find(Boolean);
+    if (first) {
+      setError(first);
+      setShakeKey((k) => k + 1);
+      return;
+    }
+
     setBusy(true);
     try {
       const data = await api('/me', 'PATCH', {
@@ -53,11 +91,12 @@ export default function Profile() {
         city: form.city.trim(),
         phone: form.phone.trim(),
       });
-      login(data); // updates the name in the navbar too
+      login(data);
       fill({ ...profile, ...data.user });
       toast('Profile saved');
     } catch (err) {
       setError(err.message);
+      setShakeKey((k) => k + 1);
     }
     setBusy(false);
   };
@@ -87,23 +126,44 @@ export default function Profile() {
 
               <form onSubmit={save} noValidate>
                 <label className="field"><span>Full name</span>
-                  <input value={form.name} onChange={set('name')} autoComplete="name" />
+                  <input
+                    className={fieldErrors.name ? 'input-invalid' : ''}
+                    value={form.name}
+                    onChange={set('name')}
+                    onBlur={onBlur('name')}
+                    autoComplete="name"
+                  />
+                  {fieldErrors.name && <small className="field-err">{fieldErrors.name}</small>}
                 </label>
                 <label className="field"><span>Email</span>
                   <input value={profile.email} readOnly />
                 </label>
                 <div className="row">
                   <label className="field"><span>City</span>
-                    <input value={form.city} onChange={set('city')} />
+                    <input
+                      className={fieldErrors.city ? 'input-invalid' : ''}
+                      value={form.city}
+                      onChange={set('city')}
+                      onBlur={onBlur('city')}
+                    />
+                    {fieldErrors.city && <small className="field-err">{fieldErrors.city}</small>}
                   </label>
                   <label className="field"><span>Phone</span>
-                    <input type="tel" value={form.phone} onChange={set('phone')} />
+                    <input
+                      className={fieldErrors.phone ? 'input-invalid' : ''}
+                      type="tel"
+                      value={form.phone}
+                      onChange={set('phone')}
+                      onBlur={onBlur('phone')}
+                      placeholder="03001234567"
+                    />
+                    {fieldErrors.phone && <small className="field-err">{fieldErrors.phone}</small>}
                   </label>
                 </div>
                 <p className="muted">
                   Account type: <strong>{profile.role === 'ADMIN' ? 'Administrator' : 'Member'}</strong>. The same account can donate and receive food.
                 </p>
-                <p className="error-text" role="alert">{error}</p>
+                <p key={shakeKey} className={'error-text' + (error ? ' shake' : '')} role="alert">{error}</p>
                 <LoadingButton type="submit" busy={busy} busyText="Saving...">Save changes</LoadingButton>
               </form>
             </>

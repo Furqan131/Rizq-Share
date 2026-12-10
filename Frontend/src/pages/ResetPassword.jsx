@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { SuccessMark } from '../components/icons.jsx';
 import { LoadingButton } from '../components/ui.jsx';
+import { validatePassword } from '../utils/validators.js';
 
 export default function ResetPassword() {
   const [params] = useSearchParams();
@@ -10,20 +11,29 @@ export default function ResetPassword() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
+  const [shakeKey, setShakeKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+
+  const fail = (msg) => {
+    setError(msg);
+    setShakeKey((k) => k + 1);
+  };
 
   const submit = async (e) => {
     e.preventDefault();
     setError('');
-    if (password.length < 8) { setError('Password must be at least 8 characters.'); return; }
-    if (password !== confirm) { setError('The two passwords do not match.'); return; }
+    const pwErr = validatePassword(password, { min: 8 });
+    if (pwErr) { fail(pwErr); return; }
+    if (!confirm) { fail('Please confirm your new password.'); return; }
+    if (password !== confirm) { fail('The two passwords do not match.'); return; }
+
     setBusy(true);
     try {
       await api('/auth/reset-password', 'POST', { token, password });
       setDone(true);
     } catch (err) {
-      setError(err.message);
+      fail(err.message);
       setBusy(false);
     }
   };
@@ -55,12 +65,26 @@ export default function ResetPassword() {
             <h2>Choose a new password</h2>
             <form onSubmit={submit} noValidate>
               <label className="field"><span>New password</span>
-                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" placeholder="At least 8 characters" autoFocus />
+                <input
+                  className={error ? 'input-invalid' : ''}
+                  type="password"
+                  value={password}
+                  onChange={(e) => { setPassword(e.target.value); if (error) setError(''); }}
+                  autoComplete="new-password"
+                  placeholder="At least 8 characters"
+                  autoFocus
+                />
               </label>
               <label className="field"><span>Confirm new password</span>
-                <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+                <input
+                  className={error ? 'input-invalid' : ''}
+                  type="password"
+                  value={confirm}
+                  onChange={(e) => { setConfirm(e.target.value); if (error) setError(''); }}
+                  autoComplete="new-password"
+                />
               </label>
-              <p className="error-text" role="alert">
+              <p key={shakeKey} className={'error-text' + (error ? ' shake' : '')} role="alert">
                 {error}
                 {error.includes('expired') && <> <Link to="/forgot-password" className="more-link">Request a new link</Link></>}
               </p>
