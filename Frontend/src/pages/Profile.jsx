@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useDonate } from '../hooks/useDonate.js';
 import { displayStatus, fmtDay } from '../utils.js';
-import { validateName, validatePhone } from '../utils/validators.js';
+import { validateName, validatePhone } from '../utils.js';
 
 export default function Profile() {
   const { login } = useAuth();

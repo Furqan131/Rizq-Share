@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { SuccessMark } from '../components/icons.jsx';
 import { LoadingButton } from '../components/ui.jsx';
-import { validatePassword } from '../utils/validators.js';
+import { validatePassword } from '../utils.js';
 
 export default function ResetPassword() {
   const [params] = useSearchParams();

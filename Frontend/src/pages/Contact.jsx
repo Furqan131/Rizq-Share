@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { SuccessMark } from '../components/icons.jsx';
 import { LoadingButton } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-import { validateEmail, validateName, validateRequiredText } from '../utils/validators.js';
+import { validateEmail, validateName, validateRequiredText } from '../utils.js';
 
 const CONTACT_EMAIL = '';
 const SUBJECTS = ['General question', 'Report a post', 'Feedback or idea', 'Partnership or NGO', 'Something else'];
