@@ -32,6 +32,8 @@ const NAME_RE = /^[a-zA-Z\s.'-]{2,80}$/;
 const PHONE_STRIP_RE = /[\s()-]/g;
 const PK_PHONE_RE = /^(?:\+92|0092|0)?3[0-9]{9}$/;
 const INTL_PHONE_RE = /^\+?[1-9][0-9]{7,13}$/;
+const PK_EXACT_11_RE = /^0\d{10}$/;
+
 
 function hasRepeatedOrSequentialDigits(digits) {
   return /^(\d)\1{5,}$/.test(digits) || /^012345|123456|987654/.test(digits);
@@ -58,24 +60,22 @@ export function validatePhone(value, { required = false } = {}) {
   if (!v) return required ? 'Please enter your phone number.' : '';
 
   const cleaned = v.replace(PHONE_STRIP_RE, '');
+  if (!PK_EXACT_11_RE.test(cleaned)) {
+    return 'Phone number must be an exact 11-digit number starting with 0 (e.g., 03001234567).';
+  }
+
   const digitsOnly = cleaned.replace(/\D/g, '');
-  if (hasRepeatedOrSequentialDigits(digitsOnly)) {
-    return 'Please enter a real phone number, not repeated or random digits.';
+  if (
+    (typeof hasRepeatedOrSequentialDigits === 'function' && hasRepeatedOrSequentialDigits(digitsOnly)) ||
+    /^(\d)\1{10}$/.test(cleaned) ||
+    cleaned === '01234567890'
+  ) {
+    return 'Please enter a valid phone number, not repeated or sequential digits.';
   }
 
-  const isPk = cleaned.startsWith('+92') || cleaned.startsWith('0092') || cleaned.startsWith('03');
-  if (isPk) {
-    if (!PK_PHONE_RE.test(cleaned)) {
-      return 'Enter a valid Pakistani mobile number (e.g., 03001234567 or +923001234567).';
-    }
-    return '';
-  }
-
-  if (!INTL_PHONE_RE.test(cleaned)) {
-    return 'Enter a valid phone number with 8 to 14 digits.';
-  }
   return '';
 }
+
 
 export function validateName(value, label = 'name') {
   const v = String(value ?? '').trim();
