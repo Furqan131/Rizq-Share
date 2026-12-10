@@ -1,10 +1,39 @@
+export function formatLeft(ms) {
+  const mins = Math.floor(ms / 60000);
+  const d = Math.floor(mins / 1440);
+  const h = Math.floor((mins % 1440) / 60);
+  const m = mins % 60;
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${Math.max(m, 1)}m`;
+}
+
+export const fmtDate = (iso) =>
+  new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+
+export const fmtDay = (iso) => new Date(iso).toLocaleDateString([], { dateStyle: 'medium' });
+
+// The status shown to people. Posts waiting for an admin show as PENDING, and a post
+// that is still AVAILABLE but past its time shows as EXPIRED.
+export const displayStatus = (p) => {
+  if (p.approval === 'REJECTED') return 'REJECTED';
+  const timeIsUp = new Date(p.expiresAt) < new Date();
+  if (p.status === 'EXPIRED' || (p.status === 'AVAILABLE' && timeIsUp)) return 'EXPIRED';
+  if (p.approval === 'PENDING') return 'PENDING';
+  return p.status;
+};
+
+// One account type for everyone. Only admins are special.
+export const roleLabel = (role) => (role === 'ADMIN' ? 'Admin' : 'Member');
+
+/* ---------- Form Validators ---------- */
 const EMAIL_RE = /^[a-zA-Z][a-zA-Z0-9._%+-]*@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/;
 const NAME_RE = /^[a-zA-Z\s.'-]{2,80}$/;
 const PHONE_STRIP_RE = /[\s()-]/g;
 const PK_PHONE_RE = /^(?:\+92|0092|0)?3[0-9]{9}$/;
 const INTL_PHONE_RE = /^\+?[1-9][0-9]{7,13}$/;
 
-function hasRepeatedDigits(digits) {
+function hasRepeatedOrSequentialDigits(digits) {
   return /^(\d)\1{5,}$/.test(digits) || /^012345|123456|987654/.test(digits);
 }
 
@@ -18,8 +47,8 @@ export function validateEmail(value) {
   if (!tld || tld.length < 2 || !/^[a-z]+$/.test(tld)) {
     return 'Please enter a valid domain extension (like .com or .pk).';
   }
-  if (/^\d+$/.test(local) || hasRepeatedDigits(local.replace(/\D/g, ''))) {
-    return 'Email username cannot be random numbers or repeated characters.';
+  if (/^\d+$/.test(local) || hasRepeatedOrSequentialDigits(local.replace(/\D/g, ''))) {
+    return 'Email username cannot be all numbers or repeated digits.';
   }
   return '';
 }
@@ -30,7 +59,7 @@ export function validatePhone(value, { required = false } = {}) {
 
   const cleaned = v.replace(PHONE_STRIP_RE, '');
   const digitsOnly = cleaned.replace(/\D/g, '');
-  if (hasRepeatedDigits(digitsOnly)) {
+  if (hasRepeatedOrSequentialDigits(digitsOnly)) {
     return 'Please enter a real phone number, not repeated or random digits.';
   }
 
