@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { LoadingButton, LoadingOverlay } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-import { validateEmail, validateName, validatePassword, validatePhone } from '../utils/validators.js';
+import { validateEmail, validateName, validatePassword, validatePhone } from '../utils.js';
 
 export default function Auth() {
   const { user, login } = useAuth();
